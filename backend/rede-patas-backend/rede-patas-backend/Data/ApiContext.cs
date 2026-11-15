@@ -4,6 +4,8 @@ namespace rede_patas_backend.Data
     using rede_patas_backend.Models;
     public class ApiContext : DbContext
     {
+        public DbSet<Avistamento> Avistamentos => Set<Avistamento>();
+        public DbSet<FotoAvistamento> FotosAvistamento => Set<FotoAvistamento>();
         public DbSet<AcompanhamentoPonto> Acompanhamentos => Set<AcompanhamentoPonto>();
         public DbSet<ManutencaoPonto> Manutencoes => Set<ManutencaoPonto>();
         public DbSet<Usuario> Usuarios => Set<Usuario>();
@@ -17,6 +19,7 @@ namespace rede_patas_backend.Data
 
         public static void ConfigureModel(ModelBuilder modelBuilder)
         {
+            AvistamentoMapping.Configure(modelBuilder);
             var follow = modelBuilder.Entity<AcompanhamentoPonto>();
             follow.ToTable("acompanhamento_ponto");
             follow.HasKey(a => new { a.UsuarioId, a.PontoId });

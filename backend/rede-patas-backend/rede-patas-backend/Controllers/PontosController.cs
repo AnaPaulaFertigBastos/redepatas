@@ -29,6 +29,7 @@ public class PontosController(ApiContext db, IWebHostEnvironment environment) : 
 
     [Authorize]
     [HttpPost]
+    [RequestSizeLimit(7_100_000)]
     public async Task<IActionResult> Create(CreatePointRequest request)
     {
         var name = request.Name?.Trim() ?? "";
@@ -43,19 +44,8 @@ public class PontosController(ApiContext db, IWebHostEnvironment environment) : 
             request.AnimalCount < 0 || resources.Count == 0 || resources.Any(r => !AllowedResources.Contains(r)))
             return BadRequest(new { message = "Confira os campos, as coordenadas e os recursos do ponto." });
 
-        byte[]? image = null;
-        string? extension = null;
-        if (request.PhotoBase64 is not null)
-        {
-            if (request.PhotoBase64.Length > 7_000_000) return BadRequest(new { message = "Foto muito grande." });
-            try { image = Convert.FromBase64String(request.PhotoBase64); }
-            catch (FormatException) { return BadRequest(new { message = "Foto inválida." }); }
-            if (image.Length > 5_000_000) return BadRequest(new { message = "Foto muito grande." });
-            extension = image.AsSpan().StartsWith(new byte[] { 0xFF, 0xD8, 0xFF }) ? ".jpg" :
-                image.AsSpan().StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47 }) ? ".png" :
-                image.Length >= 12 && image.AsSpan().StartsWith(new byte[] { 0x52, 0x49, 0x46, 0x46 }) && image.AsSpan(8).StartsWith(new byte[] { 0x57, 0x45, 0x42, 0x50 }) ? ".webp" : null;
-            if (extension is null) return BadRequest(new { message = "Use uma foto JPEG, PNG ou WebP." });
-        }
+        var photoError = PhotoUpload.Decode(request.PhotoBase64, out var image, out var extension);
+        if (photoError is not null) return BadRequest(new { message = photoError });
 
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ||
             !await db.Usuarios.AnyAsync(u => u.Id == userId && u.Status == "ativo"))
