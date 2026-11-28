@@ -8,10 +8,12 @@ import 'mock/mock_points.dart';
 abstract class RedePatasRepository extends ChangeNotifier {
   List<SupportPoint> get points;
   List<StreetAnimal> get animals;
+  List<AnimalSighting> get sightings;
   List<MaintenanceRecord> get maintenance;
   Future<void> load();
   Future<void> addPoint(SupportPoint point);
   Future<void> addAnimal(StreetAnimal animal);
+  Future<void> addSighting(AnimalSighting sighting);
   Future<void> updateStatus(String pointId, PointStatus status, String action);
   Future<void> toggleFollowing(String pointId);
 }
@@ -19,11 +21,14 @@ abstract class RedePatasRepository extends ChangeNotifier {
 class MockRedePatasRepository extends RedePatasRepository {
   final _points = List<SupportPoint>.of(mockPoints);
   final _animals = List<StreetAnimal>.of(mockAnimals);
+  final _sightings = <AnimalSighting>[];
   final _maintenance = List<MaintenanceRecord>.of(mockMaintenance);
   @override
   List<SupportPoint> get points => List.unmodifiable(_points);
   @override
   List<StreetAnimal> get animals => List.unmodifiable(_animals);
+  @override
+  List<AnimalSighting> get sightings => List.unmodifiable(_sightings);
   @override
   List<MaintenanceRecord> get maintenance => List.unmodifiable(_maintenance);
   @override
@@ -38,6 +43,12 @@ class MockRedePatasRepository extends RedePatasRepository {
   @override
   Future<void> addAnimal(StreetAnimal animal) async {
     _animals.insert(0, animal);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> addSighting(AnimalSighting sighting) async {
+    _sightings.insert(0, sighting);
     notifyListeners();
   }
 

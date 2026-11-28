@@ -70,6 +70,28 @@ class StreetAnimal {
   final Uint8List? photoBytes;
 }
 
+class AnimalSighting {
+  AnimalSighting({
+    required this.id,
+    required this.observation,
+    required this.position,
+    required this.lastSeen,
+    this.animalId,
+    this.animalName,
+    this.photoUrl,
+    this.photoBytes,
+  });
+
+  final String id;
+  final String? animalId;
+  final String? animalName;
+  final String observation;
+  final LatLng position;
+  final DateTime lastSeen;
+  final String? photoUrl;
+  final Uint8List? photoBytes;
+}
+
 class MaintenanceRecord {
   MaintenanceRecord({
     required this.id,

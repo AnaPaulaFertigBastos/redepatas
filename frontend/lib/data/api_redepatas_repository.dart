@@ -7,7 +7,7 @@ import '../auth/auth_controller.dart';
 import '../domain/models.dart';
 import 'repository.dart';
 
-/// Points are persisted by the API. Animal data remains in the demo repository.
+/// Points and animals are persisted by the API.
 class ApiRedePatasRepository extends MockRedePatasRepository {
   ApiRedePatasRepository({
     required this.baseUrl,
@@ -22,7 +22,9 @@ class ApiRedePatasRepository extends MockRedePatasRepository {
   final AuthController auth;
   final http.Client _client;
   List<SupportPoint> _points = [];
+  List<StreetAnimal> _animals = [];
   List<MaintenanceRecord> _maintenance = [];
+  List<AnimalSighting> _sightings = [];
   String? _userId;
   int _generation = 0;
   bool _disposed = false;
@@ -37,7 +39,9 @@ class ApiRedePatasRepository extends MockRedePatasRepository {
     _userId = userId;
     _generation++;
     _points = [];
+    _animals = [];
     _maintenance = [];
+    _sightings = [];
     notifyListeners();
   }
 
@@ -84,6 +88,12 @@ class ApiRedePatasRepository extends MockRedePatasRepository {
   List<SupportPoint> get points => List.unmodifiable(_points);
 
   @override
+  List<StreetAnimal> get animals => List.unmodifiable(_animals);
+
+  @override
+  List<AnimalSighting> get sightings => List.unmodifiable(_sightings);
+
+  @override
   Future<void> load() async {
     final generation = ++_generation;
     final response = await _client.get(_uri('/api/pontos'));
@@ -92,6 +102,26 @@ class ApiRedePatasRepository extends MockRedePatasRepository {
     }
     final points = (jsonDecode(response.body) as List<dynamic>)
         .map((e) => _decode(e as Map<String, dynamic>))
+        .toList();
+    final animalsResponse = await _client.get(_uri('/api/animais'));
+
+    if (animalsResponse.statusCode != 200) {
+      throw Exception('Falha ao carregar animais.');
+    }
+
+    final animals = (jsonDecode(animalsResponse.body) as List<dynamic>)
+        .map((e) => _decodeAnimal(e as Map<String, dynamic>))
+        .toList();
+    final sightingsResponse = await _client.get(_uri('/api/avistamentos'));
+
+    if (sightingsResponse.statusCode != 200) {
+      throw Exception('Falha ao carregar avistamentos.');
+    }
+
+    final sightings = (jsonDecode(sightingsResponse.body) as List<dynamic>)
+        .map(
+          (e) => _decodeSighting(e as Map<String, dynamic>, animals: animals),
+        )
         .toList();
     var history = <MaintenanceRecord>[];
     if (auth.isSignedIn) {
@@ -107,6 +137,8 @@ class ApiRedePatasRepository extends MockRedePatasRepository {
     }
     if (_disposed || generation != _generation) return;
     _points = points;
+    _animals = animals;
+    _sightings = sightings;
     _maintenance = history;
     notifyListeners();
   }
@@ -170,6 +202,74 @@ class ApiRedePatasRepository extends MockRedePatasRepository {
   }
 
   @override
+  Future<void> addAnimal(StreetAnimal animal) async {
+    if (!_pending.add('animal:${animal.id}')) return;
+
+    final generation = _generation;
+
+    try {
+      final response = await _authorized(
+        'POST',
+        '/api/animais',
+        body: {
+          'name': animal.name,
+          'description': animal.description,
+          'latitude': animal.position.latitude,
+          'longitude': animal.position.longitude,
+          'observation': animal.description,
+          if (animal.photoBytes != null)
+            'photoBase64': base64Encode(animal.photoBytes!),
+        },
+      );
+
+      if (_disposed || generation != _generation) return;
+
+      final savedAnimal = _decodeAnimal(
+        jsonDecode(response.body) as Map<String, dynamic>,
+      );
+
+      _animals.insert(0, savedAnimal);
+      notifyListeners();
+    } finally {
+      _pending.remove('animal:${animal.id}');
+    }
+  }
+
+  @override
+  Future<void> addSighting(AnimalSighting sighting) async {
+    if (!_pending.add('sighting:${sighting.id}')) return;
+
+    final generation = _generation;
+
+    try {
+      final response = await _authorized(
+        'POST',
+        '/api/avistamentos',
+        body: {
+          'animalId': sighting.animalId,
+          'latitude': sighting.position.latitude,
+          'longitude': sighting.position.longitude,
+          'observation': sighting.observation,
+          if (sighting.photoBytes != null)
+            'photoBase64': base64Encode(sighting.photoBytes!),
+        },
+      );
+
+      if (_disposed || generation != _generation) return;
+
+      final savedSighting = _decodeSighting(
+        jsonDecode(response.body) as Map<String, dynamic>,
+        animals: _animals,
+      );
+
+      _sightings.insert(0, savedSighting);
+      notifyListeners();
+    } finally {
+      _pending.remove('sighting:${sighting.id}');
+    }
+  }
+
+  @override
   Future<void> updateStatus(
     String pointId,
     PointStatus status,
@@ -226,8 +326,71 @@ class ApiRedePatasRepository extends MockRedePatasRepository {
         date: DateTime.parse(data['date'] as String),
       );
 
+  AnimalSighting _decodeSighting(
+    Map<String, dynamic> data, {
+    List<StreetAnimal>? animals,
+  }) {
+    final photoPath = data['photoUrl'] as String?;
+    final animalId = data['animalId'] as String?;
+
+    String? animalName = data['animalName'] as String?;
+
+    if (animalName == null && animalId != null) {
+      for (final animal in animals ?? _animals) {
+        if (animal.id == animalId) {
+          animalName = animal.name;
+          break;
+        }
+      }
+    }
+
+    return AnimalSighting(
+      id: data['id'] as String,
+      animalId: animalId,
+      animalName: animalName,
+      observation: data['observation'] as String? ?? '',
+      position: LatLng(
+        (data['latitude'] as num).toDouble(),
+        (data['longitude'] as num).toDouble(),
+      ),
+      lastSeen: DateTime.parse(data['lastSeen'] as String),
+      photoUrl: photoPath == null ? null : _uri(photoPath).toString(),
+    );
+  }
+
+  StreetAnimal _decodeAnimal(Map<String, dynamic> data) {
+    final photoPath = data['photoUrl'] as String?;
+
+    return StreetAnimal(
+      id: data['id'] as String,
+      name: data['name'] as String,
+      description: data['description'] as String,
+      position: LatLng(
+        (data['latitude'] as num).toDouble(),
+        (data['longitude'] as num).toDouble(),
+      ),
+      lastSeen: DateTime.parse(data['lastSeen'] as String),
+      photoUrl: photoPath == null ? null : _uri(photoPath).toString(),
+    );
+  }
+
+
   SupportPoint _decode(Map<String, dynamic> data) {
     final photoPath = data['photoUrl'] as String?;
+
+    final rawStatus = data['status'] as String?;
+
+    final status = switch (rawStatus) {
+      'ativo' || 'adequado' || 'supplied' => PointStatus.supplied,
+      'atencao' || 'attention' => PointStatus.attention,
+      'needsWater' => PointStatus.needsWater,
+      'needsFood' => PointStatus.needsFood,
+      'inactive' => PointStatus.inactive,
+      _ => throw FormatException(
+          'Situação de ponto não reconhecida: $rawStatus',
+        ),
+    };
+
     return SupportPoint(
       id: data['id'] as String,
       name: data['name'] as String,
@@ -239,9 +402,7 @@ class ApiRedePatasRepository extends MockRedePatasRepository {
       resources: (data['resources'] as List<dynamic>)
           .map((e) => Resource.values.byName(e as String))
           .toSet(),
-      status: data['status'] == 'ativo'
-          ? PointStatus.supplied
-          : PointStatus.values.byName(data['status'] as String),
+      status: status,
       address: data['address'] as String? ?? '',
       maintainer: data['maintainer'] as String? ?? '',
       schedule: data['schedule'] as String? ?? '',
@@ -250,6 +411,7 @@ class ApiRedePatasRepository extends MockRedePatasRepository {
       photoUrl: photoPath == null ? null : _uri(photoPath).toString(),
     );
   }
+
 
   @override
   void dispose() {

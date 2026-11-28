@@ -9,6 +9,8 @@ public class PontoApoio
     public string Descricao { get; set; } = "";
     public decimal Latitude { get; set; }
     public decimal Longitude { get; set; }
+    public string? MunicipioCodigoIbge { get; set; }
+    public Municipio? Municipio { get; set; }
     public string ReferenciaEndereco { get; set; } = "";
     public string FrequenciaAbastecimento { get; set; } = "";
     public string ResponsavelInformado { get; set; } = "";
@@ -39,8 +41,12 @@ public class Recurso
 public class FotoPonto
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid PontoId { get; set; }
-    public PontoApoio Ponto { get; set; } = null!;
+    public Guid? PontoId { get; set; }
+    public PontoApoio? Ponto { get; set; }
+    public Guid? AvistamentoId { get; set; }
+    public Avistamento? Avistamento { get; set; }
+    public Guid? ManutencaoId { get; set; }
+    public ManutencaoPonto? Manutencao { get; set; }
     public Guid EnviadoPorUsuarioId { get; set; }
     public string UrlArquivo { get; set; } = "";
     public DateTime CriadaEm { get; set; } = DateTime.UtcNow;
