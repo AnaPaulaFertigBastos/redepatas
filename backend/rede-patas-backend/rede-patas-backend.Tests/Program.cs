@@ -11,14 +11,10 @@ using rede_patas_backend.Models;
 
 // Integration test: creates an isolated database and removes only that database afterwards.
 var apiDirectory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../rede-patas-backend"));
-var connectionString = Environment.GetEnvironmentVariable("REDEPATAS_TEST_POSTGRES");
-if (string.IsNullOrEmpty(connectionString))
-{
-    using var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(apiDirectory, "appsettings.Development.json")));
-    connectionString = settings.RootElement.GetProperty("ConnectionStrings").GetProperty("Postgres").GetString()!;
-}
+var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(apiDirectory, "appsettings.Development.json")));
+var connectionString = Environment.GetEnvironmentVariable("REDEPATAS_TEST_POSTGRES")
+    ?? settings.RootElement.GetProperty("ConnectionStrings").GetProperty("Postgres").GetString()!;
 var database = "redepatas_test_" + Guid.NewGuid().ToString("N");
-var testContentRoot = Path.Combine(Path.GetTempPath(), database);
 var adminSettings = new NpgsqlConnectionStringBuilder(connectionString) { Database = "postgres", Pooling = false };
 await using var admin = new NpgsqlConnection(adminSettings.ConnectionString);
 await admin.OpenAsync();
@@ -32,7 +28,6 @@ try
     await using var db = new ApiContext(options);
     Check(!db.Database.HasPendingModelChanges(), "migration snapshot matches the model");
     await db.Database.MigrateAsync();
-    Directory.CreateDirectory(testContentRoot);
 
     // Port zero lets the OS allocate an unused local port.
     var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
@@ -46,8 +41,6 @@ try
     start.ArgumentList.Add(Path.Combine(apiDirectory, "bin/Debug/net10.0/rede-patas-backend.dll"));
     start.ArgumentList.Add("--urls");
     start.ArgumentList.Add($"http://127.0.0.1:{port}");
-    start.ArgumentList.Add("--contentRoot");
-    start.ArgumentList.Add(testContentRoot);
     start.Environment["ConnectionStrings__Postgres"] = testSettings.ConnectionString;
     start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
     start.Environment["RateLimiting__PermitLimit"] = "200";
@@ -61,13 +54,6 @@ try
         if (server.HasExited) throw new Exception(await errors + await output);
         try { await http.GetAsync("/api/auth/me"); ready = true; break; }
         catch (HttpRequestException) { await Task.Delay(250); }
-    }
-    if (!ready)
-    {
-        server.Kill(entireProcessTree: true);
-        await server.WaitForExitAsync();
-        var log = await output + await errors;
-        throw new Exception("API did not become ready: " + log[..Math.Min(log.Length, 8000)]);
     }
     Check(ready, "API starts");
     var invalid = await http.PostAsJsonAsync("/api/auth/register", new { name = " ", email = "invalid", password = "123" });
@@ -145,86 +131,8 @@ try
         Check(await db.FotosPonto.CountAsync() == 1, "photo metadata persisted");
     }
     finally {
-        File.Delete(Path.Combine(testContentRoot, "wwwroot", photoPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
+        File.Delete(Path.Combine(apiDirectory, "wwwroot", photoPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
     }
-
-    var sightingDate = DateTimeOffset.UtcNow.AddDays(-2);
-    var imageBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Yt3sAAAAASUVORK5CYII=";
-    var sightingBody = new { name = " Cão caramelo ", description = " Sem coleira, perto da praça ",
-        latitude = -25.4304m, longitude = -49.2713m, lastSeen = sightingDate, photoBase64 = imageBase64 };
-    http.DefaultRequestHeaders.Authorization = null;
-    Check((await http.PostAsJsonAsync("/api/avistamentos", sightingBody)).StatusCode == HttpStatusCode.Unauthorized,
-        "sighting creation requires authentication");
-    Check((await http.GetFromJsonAsync<JsonElement>("/api/avistamentos")).GetArrayLength() == 0, "sightings start empty without demo data");
-    http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.GetProperty("accessToken").GetString());
-    foreach (var invalidBody in new object[] {
-        new { name = " ", description = "Animal", latitude = 0, longitude = 0, lastSeen = sightingDate },
-        new { name = "Animal", description = " ", latitude = 0, longitude = 0, lastSeen = sightingDate },
-        new { name = "Animal", description = "Animal", latitude = 91, longitude = 0, lastSeen = sightingDate },
-        new { name = "Animal", description = "Animal", latitude = 0, longitude = -181, lastSeen = sightingDate },
-        new { name = "Animal", description = "Animal", lastSeen = sightingDate },
-        new { name = "Animal", description = "Animal", latitude = 0, longitude = 0 },
-        new { name = "Animal", description = "Animal", latitude = 0, longitude = 0, lastSeen = DateTimeOffset.UtcNow.AddDays(1) }
-    }) {
-        Check((await http.PostAsJsonAsync("/api/avistamentos", invalidBody)).StatusCode == HttpStatusCode.BadRequest,
-            "invalid sighting fields rejected");
-    }
-    foreach (var invalidPhoto in new[] { "not base64!", "", Convert.ToBase64String(new byte[10]), Convert.ToBase64String(new byte[5_000_001]) }) {
-        Check((await http.PostAsJsonAsync("/api/avistamentos", new {
-            sightingBody.name, sightingBody.description, sightingBody.latitude, sightingBody.longitude,
-            sightingBody.lastSeen, photoBase64 = invalidPhoto
-        })).StatusCode == HttpStatusCode.BadRequest, "invalid or oversized sighting photo rejected");
-        Check((await http.PostAsJsonAsync("/api/pontos", new {
-            pointBody.name, pointBody.description, pointBody.latitude, pointBody.longitude,
-            pointBody.resources, photoBase64 = invalidPhoto
-        })).StatusCode == HttpStatusCode.BadRequest, "invalid or oversized point photo rejected");
-    }
-    Check(await db.Avistamentos.CountAsync() == 0 && await db.FotosAvistamento.CountAsync() == 0,
-        "rejected sightings leave no database records");
-    var createdSighting = await http.PostAsJsonAsync("/api/avistamentos", sightingBody);
-    Check(createdSighting.StatusCode == HttpStatusCode.Created, "sighting with photo succeeds");
-    var sightingResponse = await createdSighting.Content.ReadFromJsonAsync<JsonElement>();
-    var sightingId = sightingResponse.GetProperty("id").GetGuid();
-    var sightingPhoto = sightingResponse.GetProperty("photoUrl").GetString()!;
-    try {
-        await using var reloadedDb = new ApiContext(options);
-        var persisted = await reloadedDb.Avistamentos.Include(a => a.Fotos).SingleAsync(a => a.Id == sightingId);
-        Check(persisted.Nome == "Cão caramelo" && persisted.Descricao == "Sem coleira, perto da praça" &&
-            persisted.CriadoPorUsuarioId == user.Id && persisted.Latitude == sightingBody.latitude &&
-            persisted.Longitude == sightingBody.longitude &&
-            Math.Abs((persisted.VistoEm - sightingDate.UtcDateTime).TotalMilliseconds) < 1,
-            "sighting fields and authenticated author survive a new database context");
-        Check(persisted.Fotos.Single().EnviadoPorUsuarioId == user.Id && persisted.CriadoEm > persisted.VistoEm,
-            "photo ownership and registration date are server assigned");
-        http.DefaultRequestHeaders.Authorization = null;
-        Check((await http.GetByteArrayAsync(sightingPhoto)).SequenceEqual(Convert.FromBase64String(imageBase64)),
-            "sighting photo is served with original bytes");
-        var detail = await http.GetFromJsonAsync<JsonElement>(createdSighting.Headers.Location);
-        Check(detail.GetProperty("id").GetGuid() == sightingId && detail.GetProperty("photoUrl").GetString() == sightingPhoto,
-            "created Location resolves to persisted sighting with photo");
-        var listed = await http.GetFromJsonAsync<JsonElement>("/api/avistamentos");
-        Check(listed.GetArrayLength() == 1 && listed[0].GetProperty("id").GetGuid() == sightingId,
-            "sighting is publicly listed for map and list");
-        Check((await http.GetAsync($"/api/avistamentos/{Guid.NewGuid()}")).StatusCode == HttpStatusCode.NotFound,
-            "unknown sighting returns not found");
-    } finally {
-        File.Delete(Path.Combine(testContentRoot, "wwwroot", sightingPhoto.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
-    }
-    http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.GetProperty("accessToken").GetString());
-    Check((await http.PostAsJsonAsync("/api/avistamentos", new {
-        name = "Gato preto", description = "Perto da escola", latitude = 0, longitude = 0,
-        lastSeen = sightingDate.AddHours(-1)
-    })).StatusCode == HttpStatusCode.Created, "sighting without optional photo succeeds");
-    var orderedSightings = await http.GetFromJsonAsync<JsonElement>("/api/avistamentos");
-    Check(orderedSightings[0].GetProperty("id").GetGuid() == sightingId &&
-        orderedSightings[1].GetProperty("photoUrl").ValueKind == JsonValueKind.Null,
-        "list is ordered by observation date and handles absent photos");
-    user.Status = "inativo";
-    await db.SaveChangesAsync();
-    Check((await http.PostAsJsonAsync("/api/avistamentos", sightingBody)).StatusCode == HttpStatusCode.Unauthorized,
-        "inactive user cannot create sightings");
-    user.Status = "ativo";
-    await db.SaveChangesAsync();
     var badLogin = await http.PostAsJsonAsync("/api/auth/login", new { email = user.Email, password = "wrong" });
     Check(badLogin.StatusCode == HttpStatusCode.Unauthorized, "wrong password rejected");
     var login = await http.PostAsJsonAsync("/api/auth/login", new { email = "ANA@example.com", password = "senha1234" });
@@ -237,17 +145,11 @@ try
     var newRefresh = newSession.GetProperty("refreshToken").GetString();
     Check((await http.PostAsJsonAsync("/api/auth/logout", new { refreshToken = newRefresh })).StatusCode == HttpStatusCode.NoContent, "logout succeeds");
     Check((await http.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = newRefresh })).StatusCode == HttpStatusCode.Unauthorized, "logout revokes refresh token");
-    Console.WriteLine("All authentication, point and sighting integration checks passed.");
-}
-catch (Exception error)
-{
-    Console.Error.WriteLine(error);
-    Environment.ExitCode = 1;
+    Console.WriteLine("All authentication and point integration checks passed.");
 }
 finally
 {
     if (server is not null) { if (!server.HasExited) server.Kill(entireProcessTree: true); await server.WaitForExitAsync(); server.Dispose(); }
-    if (Directory.Exists(testContentRoot)) Directory.Delete(testContentRoot, recursive: true);
     NpgsqlConnection.ClearAllPools();
     await using var drop = new NpgsqlCommand($"DROP DATABASE \"{database}\" WITH (FORCE)", admin);
     await drop.ExecuteNonQueryAsync();

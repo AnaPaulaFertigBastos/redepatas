@@ -354,49 +354,45 @@ void showAnimalDetails(
   backgroundColor: cream,
   builder: (context) => SafeArea(
     top: false,
-    child: SingleChildScrollView(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            photo(
-              url: animal.photoUrl,
-              bytes: animal.photoBytes,
-              width: double.infinity,
-              height: 230,
-              radius: BorderRadius.circular(22),
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                const Icon(Icons.pets_rounded, color: peach),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    animal.name,
-                    style: const TextStyle(
-                      color: ink,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 23,
-                    ),
-                  ),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          photo(
+            url: animal.photoUrl,
+            bytes: animal.photoBytes,
+            width: double.infinity,
+            height: 230,
+            radius: BorderRadius.circular(22),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              const Icon(Icons.pets_rounded, color: peach),
+              const SizedBox(width: 7),
+              Text(
+                animal.name,
+                style: const TextStyle(
+                  color: ink,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 23,
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              animal.description,
-              style: const TextStyle(color: ink, height: 1.4),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'Visto em ${sightingDate(animal.lastSeen)} · ${distanceLabel(origin, animal.position)} de distância',
-              style: const TextStyle(color: muted),
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            animal.description,
+            style: const TextStyle(color: ink, height: 1.4),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Visto ${relativeTime(animal.lastSeen)} · ${distanceLabel(origin, animal.position)} de distância',
+            style: const TextStyle(color: muted),
+          ),
+        ],
       ),
     ),
   ),

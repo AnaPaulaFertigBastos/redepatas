@@ -120,10 +120,3 @@ class StatusPill extends StatelessWidget {
     );
   }
 }
-
-/// Displays the observation time in the device's local timezone.
-String sightingDate(DateTime value) {
-  final date = value.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${two(date.day)}/${two(date.month)}/${date.year} às ${two(date.hour)}:${two(date.minute)}';
-}

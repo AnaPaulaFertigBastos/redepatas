@@ -1,10 +1,10 @@
 # Modelo lógico do banco de dados — RedePatas
 
-O diagrama editável está em [`modelo_logico_redepatas.mmd`](modelo_logico_redepatas.mmd) (Mermaid, edição por texto) e [`modelo_logico_redepatas.drawio`](modelo_logico_redepatas.drawio) (diagrams.net, edição visual). Ambos representam o mesmo modelo do backend C#. Este documento é a especificação do modelo; a implementação atual é parcial; os diagramas continuam sendo o modelo proposto, e o estado implementado é descrito abaixo.
+O diagrama editável está em [`modelo_logico_redepatas.mmd`](modelo_logico_redepatas.mmd) (Mermaid, edição por texto) e [`modelo_logico_redepatas.drawio`](modelo_logico_redepatas.drawio) (diagrams.net, edição visual). Ambos representam o mesmo modelo do backend C#. Este documento é a especificação do modelo; a implementação atual cobre as tabelas de usuário e renovação de sessão.
 
 ## Como editar
 
-**Implementação parcial:** o backend implementa usuário, sessão, pontos, recursos, fotos de pontos, acompanhamento, manutenção e avistamentos com fotos. Para RF08/RF12, cada `AVISTAMENTO` guarda nome/descrição, coordenadas, data observada, autor e data de cadastro. Não há ainda identidade `ANIMAL` compartilhada entre relatos. As fotos de avistamentos ficam na tabela física `foto_avistamento`, com FK obrigatória para o relato e seu autor; as fotos de pontos permanecem em `foto`, com FK obrigatória para o ponto. Assim, a implementação usa duas tabelas em vez da foto polimórfica proposta no diagrama. Veja as migrações e contratos no [README da API](../../backend/rede-patas-backend/README.md).
+**Implementação parcial:** o backend C# implementa `USUARIO`, `TOKEN_RENOVACAO`, `PONTO_APOIO`, `RECURSO`, `PONTO_RECURSO` e fotos vinculadas a pontos, com migrações PostgreSQL. Cadastro e consulta de pontos estão disponíveis; as outras entidades continuam propostas. Veja [como aplicar as migrações](../../backend/rede-patas-backend/README.md).
 
 - Abra o `.drawio` em [diagrams.net](https://app.diagrams.net/), mova caixas e conexões e salve o próprio arquivo. Cada entidade e ligação é um objeto editável.
 - Edite o `.mmd` em qualquer editor de texto com visualização Mermaid. Ao mudar o modelo, atualize também a outra versão do diagrama e este documento.

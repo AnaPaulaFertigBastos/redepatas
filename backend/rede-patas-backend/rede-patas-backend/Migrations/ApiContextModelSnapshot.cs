@@ -14,7 +14,7 @@ public class ApiContextModelSnapshot : ModelSnapshot
         modelBuilder.HasAnnotation("ProductVersion", "10.0.14")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
-        Avistamentos.BuildSightingsModel(modelBuilder);
+        ParticipacaoPontos.BuildParticipationModel(modelBuilder);
     }
 
 }

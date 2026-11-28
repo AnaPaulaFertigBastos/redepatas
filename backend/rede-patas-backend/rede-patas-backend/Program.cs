@@ -11,7 +11,6 @@ using rede_patas_backend.Models;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
-using Microsoft.Extensions.FileProviders;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -131,12 +130,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-var webRoot = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
-Directory.CreateDirectory(webRoot);
-// The default provider can be empty when wwwroot did not exist at startup.
-var photosProvider = new PhysicalFileProvider(webRoot);
-app.Lifetime.ApplicationStopped.Register(photosProvider.Dispose);
-app.UseStaticFiles(new StaticFileOptions { FileProvider = photosProvider });
+Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "wwwroot"));
+app.UseStaticFiles();
 
 app.UseRouting();
 

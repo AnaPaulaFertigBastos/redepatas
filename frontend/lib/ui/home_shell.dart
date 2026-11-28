@@ -608,7 +608,7 @@ class _HomeShellState extends State<HomeShell> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Text(
-                '${widget.repository.points.length} pontos de apoio e ${widget.repository.animals.length} avistamentos registrados.',
+                '${widget.repository.points.length} pontos de apoio e ${widget.repository.animals.length} animais registrados em Curitiba.',
                 style: const TextStyle(color: muted),
               ),
             ),
@@ -659,13 +659,6 @@ class _HomeShellState extends State<HomeShell> {
                 ),
               ),
             ),
-            if (widget.repository.animals.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(20),
-                child: Text(
-                  'Nenhum avistamento cadastrado. Use o botão Adicionar para registrar um.',
-                ),
-              ),
             ...widget.repository.animals.map(_animalListCard),
             const SizedBox(height: 85),
           ],
@@ -756,7 +749,7 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Visto em ${sightingDate(animal.lastSeen)} · ${distanceLabel(origin, animal.position)}',
+                      'Visto ${relativeTime(animal.lastSeen)} · ${distanceLabel(origin, animal.position)}',
                       style: const TextStyle(color: muted, fontSize: 12),
                     ),
                   ],
@@ -961,8 +954,9 @@ class _HomeShellState extends State<HomeShell> {
     final records = widget.repository.maintenance;
     final grouped = <String, int>{};
     for (final a in widget.repository.animals) {
-      final key =
-          '${a.position.latitude.toStringAsFixed(2)}, ${a.position.longitude.toStringAsFixed(2)}';
+      final key = a.position.longitude < -49.272
+          ? 'Centro / Praça Osório'
+          : 'Centro / Largo da Ordem';
       grouped[key] = (grouped[key] ?? 0) + 1;
     }
     return ListView(
@@ -1055,7 +1049,7 @@ class _HomeShellState extends State<HomeShell> {
               Expanded(
                 child: _metric(
                   '${widget.repository.animals.length}',
-                  'avistamentos',
+                  'animais vistos',
                   Icons.pets_rounded,
                 ),
               ),
@@ -1073,7 +1067,7 @@ class _HomeShellState extends State<HomeShell> {
         const Padding(
           padding: EdgeInsets.fromLTRB(20, 20, 20, 10),
           child: Text(
-            'Avistamentos por localização',
+            'Onde há mais avistamentos',
             style: TextStyle(
               color: ink,
               fontSize: 20,
@@ -1091,9 +1085,7 @@ class _HomeShellState extends State<HomeShell> {
                   child: Icon(Icons.pets_rounded, color: peach),
                 ),
                 title: Text(e.key),
-                subtitle: const Text(
-                  'Coordenadas aproximadas (agrupamento de registros)',
-                ),
+                subtitle: const Text('Região com registros da comunidade'),
                 trailing: Text(
                   '${e.value}',
                   style: const TextStyle(

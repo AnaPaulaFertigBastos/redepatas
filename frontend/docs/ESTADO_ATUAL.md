@@ -1,6 +1,6 @@
 # RedePatas: estado atual e plano de conclusão
 
-Atualizado em 12 de novembro de 2026. Prioridade definida: entrega da disciplina. Qualquer usuário autenticado e ativo pode registrar manutenção. Nenhum commit foi realizado nesta etapa.
+Atualizado em 6 de novembro de 2026. Prioridade definida: entrega da disciplina. Qualquer usuário autenticado e ativo pode registrar manutenção. Nenhum commit foi realizado nesta etapa.
 
 ## O que já existe
 
@@ -12,7 +12,7 @@ Atualizado em 12 de novembro de 2026. Prioridade definida: entrega da disciplina
 - Flutter lê situação e histórico da API, recupera acompanhamentos após login e limpa os dados de pontos/histórico ao sair ou trocar de conta. Falha de carregamento oferece nova tentativa.
 - Recebimento de push preparado no cliente; ainda depende da configuração Firebase e dos endpoints no backend.
 
-Sem `API_BASE_URL`, o aplicativo continua em demonstração. Com API, pontos, manutenção, acompanhamentos e **avistamentos com fotos são persistidos no servidor**, sem dados demonstrativos. As preferências de alerta também ficam em memória.
+Sem `API_BASE_URL`, o aplicativo continua em demonstração. Com API, pontos, manutenção e acompanhamentos são reais; **animais ainda usam dados demonstrativos e cadastros em memória**. As preferências de alerta também ficam em memória.
 
 ## Plano de execução priorizado
 
@@ -20,21 +20,21 @@ Sem `API_BASE_URL`, o aplicativo continua em demonstração. Com API, pontos, ma
 | --- | --- | --- | --- |
 | 1 | Persistir acompanhamento | Seguir, reiniciar e recuperar; outra conta não vê nem remove o vínculo | Implementado nesta etapa |
 | 2 | Persistir manutenção e histórico | Usuário diferente do criador registra ação; servidor salva autor, data e situação atomicamente | Implementado nesta etapa |
-| 3 | Persistir animais e fotos (RF08/RF12) | Cadastro/consulta na API, migração, fotos e integração Flutter | Implementado; validação em aparelho pendente |
+| 3 | Persistir animais e fotos | Cadastro e consulta na API, migração, cliente Flutter e teste de recarga sem mocks | Pendente |
 | 4 | Completar filtros | Água + ração, outros e situação; filtros combináveis e estado vazio claro | Pendente |
 | 5 | Persistir preferências de alerta | Raio e opções recuperados por conta após reinício | Pendente |
 | 6 | Concluir notificações | Registrar/remover aparelho, configurar Firebase, enviar aviso e abrir o ponto ao tocar | Pendente; requer projeto Firebase |
 | 7 | Validar entrega em aparelho | Cadastro, login, ponto com foto, manutenção, acompanhamento, animal e erro de rede em Android | Pendente |
 | 8 | Preparar apresentação | Roteiro reproduzível, instruções de execução e documentação coerente com o que foi entregue | Plano atualizado; apresentação pendente |
 
-As próximas implementações são os filtros completos e a persistência das preferências de alertas. Não apresentar push como funcional até validar o envio real. Se houver requisitos específicos da avaliação, confrontá-los com esta lista antes de encerrar a entrega.
+A próxima implementação deve ser a persistência dos animais, aproveitando os campos e a interface existentes. Depois, concluir filtros e preferências. Não apresentar push como funcional até validar o envio real. Se houver requisitos específicos da avaliação, confrontá-los com esta lista antes de encerrar a entrega.
 
 ## Limites que continuam visíveis
 
-- A listagem de pontos, avistamentos e histórico retorna no máximo 500 itens; não há paginação nem consulta espacial no servidor.
+- A listagem de pontos e de histórico retorna no máximo 500 itens; não há paginação nem consulta espacial no servidor.
 - A situação geral representa uma única classificação. Os recursos têm situação própria, mas a tela ainda não representa falta simultânea de água e ração em separado.
 - Inativação, edição, exclusão e moderação precisam de regras próprias; manutenção não permite inativar um ponto.
-- Cada registro representa um avistamento, sem identidade única de animal/deduplicação. A comunidade agrupa coordenadas arredondadas; não identifica bairros nem faz análise geográfica de concentração.
+- Animais e concentração regional continuam ilustrativos. Não existe análise geográfica real.
 - Fotos são arquivos locais do servidor. Miniaturas, processamento completo e armazenamento externo estão pendentes.
 - Há tratamento de erro com nova tentativa, mas ainda faltam estados de carregamento/vazio mais completos e uma política offline.
 - Não foi feita validação visual em aparelho nesta etapa.
@@ -48,7 +48,7 @@ dotnet run --project rede-patas-backend -- --migrate
 dotnet run --project rede-patas-backend
 ```
 
-A migração `202611060001_ParticipacaoPontos` adiciona acompanhamento/manutenção; `202611120001_Avistamentos` adiciona avistamentos/fotos, sem substituir os pontos existentes. Aplique todas as migrações no banco usado pelo app. Os testes aplicam migrações em um banco temporário isolado; não equivalem a atualizar o banco de desenvolvimento.
+A migração `202611060001_ParticipacaoPontos` adiciona acompanhamento e manutenção, sem substituir os pontos existentes. Ela precisa ser aplicada no banco usado pelo app. Os testes aplicam migrações em um banco temporário isolado; não equivalem a atualizar o banco de desenvolvimento.
 
 Na pasta `frontend`:
 
@@ -62,15 +62,11 @@ A URL precisa ser alcançável pelo celular/emulador. Para demonstração sem AP
 
 Os testes do backend ficam em `rede-patas-backend.Tests`: executam migrações em banco temporário, verificam autenticação, cadastro, fotos, acompanhamento privado/idempotente e manutenção por outro usuário. A conexão de teste e as instruções estão no README do backend.
 
-## Verificação desta etapa (RF08/RF12)
+## Verificação desta etapa
 
-- Backend e projeto de testes compilados sem avisos/erros; 64 verificações de integração aprovadas em PostgreSQL temporário, incluindo migrações, fotos recuperadas por HTTP, persistência, autenticação e validações.
-- Migração `202611120001_Avistamentos` aplicada também ao PostgreSQL de desenvolvimento local em 12/11/2026.
-- Análise estática do Dart concluída sem apontamentos, usando diretamente o servidor de análise do SDK devido às restrições do ambiente.
-- Os 12 testes Flutter de repositório, autenticação e widgets passaram. Como o comando `flutter test` não consegue iniciar ferramentas auxiliares neste ambiente Windows, os mesmos arquivos de teste foram compilados com `frontend_server_aot.dart.snapshot` e executados diretamente no `flutter_tester.exe`, com `AutomatedTestWidgetsFlutterBinding`, `Declarer`/`Invoker` do `test_api` e os recursos de `build/unit_test_assets`. Nenhum teste foi ignorado. Essa execução alternativa não valida a instalação do Flutter CLI nem a integração nativa Android/iOS.
-- O teste do formulário detectou que uma mensagem de erro anterior atrasava a confirmação de sucesso após nova tentativa. Corrigido: o formulário fecha o aviso anterior antes de mostrar a confirmação; a suíte passou após a correção.
-- Validação em aparelho e permissões reais de galeria continuam pendentes: `adb devices -l` não encontrou aparelhos; o emulador Pixel_6a falhou por acesso negado ao criar seu arquivo de execução em `.android`. Há um roteiro no README do frontend.
-- Fotos são opcionais, JPEG/PNG/WebP até 5 MB; a validação atual verifica assinatura/tamanho/base64, sem reprocessamento completo.
+- Análise Flutter sem apontamentos e nove testes aprovados.
+- Compilação do backend sem avisos/erros e 36 verificações de integração aprovadas em PostgreSQL temporário, incluindo migração, isolamento entre contas e manutenção por outro usuário.
+- O banco de desenvolvimento não foi migrado nesta etapa; execute `--migrate` antes de usar os novos endpoints.
 
 ## Depois da entrega acadêmica
 

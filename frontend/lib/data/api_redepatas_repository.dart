@@ -7,8 +7,8 @@ import '../auth/auth_controller.dart';
 import '../domain/models.dart';
 import 'repository.dart';
 
-/// All records in API mode come from the server, without demo data.
-class ApiRedePatasRepository extends RedePatasRepository {
+/// Points are persisted by the API. Animal data remains in the demo repository.
+class ApiRedePatasRepository extends MockRedePatasRepository {
   ApiRedePatasRepository({
     required this.baseUrl,
     required this.auth,
@@ -22,7 +22,6 @@ class ApiRedePatasRepository extends RedePatasRepository {
   final AuthController auth;
   final http.Client _client;
   List<SupportPoint> _points = [];
-  List<StreetAnimal> _animals = [];
   List<MaintenanceRecord> _maintenance = [];
   String? _userId;
   int _generation = 0;
@@ -32,16 +31,12 @@ class ApiRedePatasRepository extends RedePatasRepository {
   @override
   List<MaintenanceRecord> get maintenance => List.unmodifiable(_maintenance);
 
-  @override
-  List<StreetAnimal> get animals => List.unmodifiable(_animals);
-
   void _sessionChanged() {
     final userId = auth.session?.userId;
     if (userId == _userId) return;
     _userId = userId;
     _generation++;
     _points = [];
-    _animals = [];
     _maintenance = [];
     notifyListeners();
   }
@@ -73,17 +68,10 @@ class ApiRedePatasRepository extends RedePatasRepository {
       response = await send();
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      String? message;
-      try {
-        message =
-            (jsonDecode(response.body) as Map<String, dynamic>)['message']
-                as String?;
-      } catch (_) {}
       throw Exception(
-        message ??
-            (response.statusCode == 403
-                ? 'Você não tem permissão para esta ação.'
-                : 'Não foi possível concluir a operação (${response.statusCode}).'),
+        response.statusCode == 403
+            ? 'Você não tem permissão para esta ação.'
+            : 'Não foi possível concluir a operação (${response.statusCode}).',
       );
     }
     return response;
@@ -105,13 +93,6 @@ class ApiRedePatasRepository extends RedePatasRepository {
     final points = (jsonDecode(response.body) as List<dynamic>)
         .map((e) => _decode(e as Map<String, dynamic>))
         .toList();
-    final animalResponse = await _client.get(_uri('/api/avistamentos'));
-    if (animalResponse.statusCode != 200) {
-      throw Exception('Falha ao carregar avistamentos.');
-    }
-    final animals = (jsonDecode(animalResponse.body) as List<dynamic>)
-        .map((e) => _decodeAnimal(e as Map<String, dynamic>))
-        .toList();
     var history = <MaintenanceRecord>[];
     if (auth.isSignedIn) {
       final followed = await _authorized('GET', '/api/me/followed-points');
@@ -126,7 +107,6 @@ class ApiRedePatasRepository extends RedePatasRepository {
     }
     if (_disposed || generation != _generation) return;
     _points = points;
-    _animals = animals;
     _maintenance = history;
     notifyListeners();
   }
@@ -187,45 +167,6 @@ class ApiRedePatasRepository extends RedePatasRepository {
       _decode(jsonDecode(response.body) as Map<String, dynamic>),
     );
     notifyListeners();
-  }
-
-  @override
-  Future<void> addAnimal(StreetAnimal animal) async {
-    final generation = _generation;
-    final response = await _authorized(
-      'POST',
-      '/api/avistamentos',
-      body: {
-        'name': animal.name,
-        'description': animal.description,
-        'latitude': animal.position.latitude,
-        'longitude': animal.position.longitude,
-        'lastSeen': animal.lastSeen.toUtc().toIso8601String(),
-        if (animal.photoBytes != null)
-          'photoBase64': base64Encode(animal.photoBytes!),
-      },
-    );
-    if (_disposed || generation != _generation) return;
-    _animals.add(
-      _decodeAnimal(jsonDecode(response.body) as Map<String, dynamic>),
-    );
-    _animals.sort((a, b) => b.lastSeen.compareTo(a.lastSeen));
-    notifyListeners();
-  }
-
-  StreetAnimal _decodeAnimal(Map<String, dynamic> data) {
-    final photoPath = data['photoUrl'] as String?;
-    return StreetAnimal(
-      id: data['id'] as String,
-      name: data['name'] as String,
-      description: data['description'] as String,
-      position: LatLng(
-        (data['latitude'] as num).toDouble(),
-        (data['longitude'] as num).toDouble(),
-      ),
-      lastSeen: DateTime.parse(data['lastSeen'] as String).toLocal(),
-      photoUrl: photoPath == null ? null : _uri(photoPath).toString(),
-    );
   }
 
   @override
