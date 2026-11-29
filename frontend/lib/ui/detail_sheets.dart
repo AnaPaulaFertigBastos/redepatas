@@ -397,3 +397,117 @@ void showAnimalDetails(
     ),
   ),
 );
+
+void showSightingDetails(
+  BuildContext context,
+  AnimalSighting sighting,
+  LatLng origin,
+) {
+  final date = sighting.lastSeen.toLocal();
+  final formattedDate =
+      '${date.day.toString().padLeft(2, '0')}/'
+      '${date.month.toString().padLeft(2, '0')}/'
+      '${date.year} às '
+      '${date.hour.toString().padLeft(2, '0')}:'
+      '${date.minute.toString().padLeft(2, '0')}';
+
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: cream,
+    builder: (context) => SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              photo(
+                url: sighting.photoUrl,
+                bytes: sighting.photoBytes,
+                width: double.infinity,
+                height: 230,
+                radius: BorderRadius.circular(22),
+              ),
+              const SizedBox(height: 18),
+
+              Row(
+                children: [
+                  const Icon(Icons.visibility_rounded, color: forest),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Detalhes do avistamento',
+                      style: TextStyle(
+                        color: ink,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 16),
+
+              const Text(
+                'Observação',
+                style: TextStyle(
+                  color: muted,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                sighting.observation,
+                style: const TextStyle(color: ink, height: 1.5),
+              ),
+
+              const SizedBox(height: 20),
+
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(17),
+                  child: Column(
+                    children: [
+                      _info(
+                        Icons.pets_rounded,
+                        'Animal relacionado',
+                        sighting.animalName ??
+                            (sighting.animalId != null
+                                ? 'Animal vinculado'
+                                : 'Não identificado'),
+                      ),
+                      const Divider(height: 22),
+                      _info(
+                        Icons.calendar_today_rounded,
+                        'Data e horário',
+                        formattedDate,
+                      ),
+                      const Divider(height: 22),
+                      _info(
+                        Icons.place_outlined,
+                        'Distância',
+                        distanceLabel(origin, sighting.position),
+                      ),
+                      const Divider(height: 22),
+                      _info(
+                        Icons.location_on_outlined,
+                        'Coordenadas',
+                        '${sighting.position.latitude.toStringAsFixed(5)}, '
+                            '${sighting.position.longitude.toStringAsFixed(5)}',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

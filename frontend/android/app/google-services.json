@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "30781834860",
+    "project_id": "redepatas-d0097",
+    "storage_bucket": "redepatas-d0097.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:30781834860:android:d9f885b06f35d5b1a0fa49",
+        "android_client_info": {
+          "package_name": "br.com.redepatas.redepatas"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAKeItGJ61GAUWn3Co7iy0dcrhegLx4WJI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

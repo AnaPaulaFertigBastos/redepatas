@@ -20,8 +20,17 @@ void showEntrySheet(
   isScrollControlled: true,
   backgroundColor: cream,
   useSafeArea: true,
-  builder: (context) =>
-      EntrySheet(repository: repository, initialPosition: initialPosition),
+  builder: (context) => AnimatedPadding(
+    duration: const Duration(milliseconds: 200),
+    curve: Curves.easeOut,
+    padding: EdgeInsets.only(
+      bottom: MediaQuery.viewInsetsOf(context).bottom,
+    ),
+    child: EntrySheet(
+      repository: repository,
+      initialPosition: initialPosition,
+    ),
+  ),
 );
 
 class EntrySheet extends StatefulWidget {
@@ -47,7 +56,8 @@ class _EntrySheetState extends State<EntrySheet> {
   final mapController = MapController();
   late LatLng position = widget.initialPosition;
   Uint8List? photoBytes;
-  bool isAnimal = false;
+  int entryType = 0;
+  String? selectedAnimalId;
   final resources = <Resource>{Resource.water};
 
   @override
@@ -98,20 +108,34 @@ class _EntrySheetState extends State<EntrySheet> {
 
   Future<void> save() async {
     if (!formKey.currentState!.validate()) return;
-    if (!isAnimal && resources.isEmpty) {
+
+    if (entryType == 0 && resources.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Selecione ao menos um recurso.')),
       );
       return;
     }
+
     final id = DateTime.now().microsecondsSinceEpoch.toString();
+
     try {
-      if (isAnimal) {
+      if (entryType == 1) {
         await widget.repository.addAnimal(
           StreetAnimal(
             id: id,
             name: name.text.trim(),
             description: description.text.trim(),
+            position: position,
+            lastSeen: DateTime.now(),
+            photoBytes: photoBytes,
+          ),
+        );
+      } else if (entryType == 2) {
+        await widget.repository.addSighting(
+          AnimalSighting(
+            id: id,
+            animalId: selectedAnimalId,
+            observation: description.text.trim(),
             position: position,
             lastSeen: DateTime.now(),
             photoBytes: photoBytes,
@@ -141,18 +165,19 @@ class _EntrySheetState extends State<EntrySheet> {
           ),
         );
       }
+
       if (!mounted) return;
+
       final messenger = ScaffoldMessenger.of(context);
+      final message = switch (entryType) {
+        1 => 'Animal registrado no mapa.',
+        2 => 'Avistamento registrado com sucesso.',
+        _ => 'Ponto de apoio cadastrado.',
+      };
+
       Navigator.pop(context);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            isAnimal
-                ? 'Animal registrado no mapa.'
-                : 'Ponto de apoio cadastrado.',
-          ),
-        ),
-      );
+
+      messenger.showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -192,12 +217,11 @@ class _EntrySheetState extends State<EntrySheet> {
                         fontWeight: FontWeight.w900,
                       ),
                     ),
-                    Text(
-                      isAnimal
-                          ? 'Conte sobre um animal avistado'
-                          : 'Ajude a ampliar nossa rede',
-                      style: const TextStyle(color: muted, fontSize: 12),
-                    ),
+                    Text(switch (entryType) {
+                      1 => 'Cadastre um animal identificado',
+                      2 => 'Conte onde e como o animal foi avistado',
+                      _ => 'Ajude a ampliar nossa rede',
+                    }, style: const TextStyle(color: muted, fontSize: 12)),
                   ],
                 ),
               ),
@@ -212,53 +236,97 @@ class _EntrySheetState extends State<EntrySheet> {
           child: Form(
             key: formKey,
             child: ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 25),
               children: [
-                SegmentedButton<bool>(
+                SegmentedButton<int>(
                   segments: const [
                     ButtonSegment(
-                      value: false,
+                      value: 0,
                       icon: Icon(Icons.place_rounded),
-                      label: Text('Ponto de apoio'),
+                      label: Text('Ponto'),
                     ),
                     ButtonSegment(
-                      value: true,
+                      value: 1,
                       icon: Icon(Icons.pets_rounded),
                       label: Text('Animal'),
                     ),
+                    ButtonSegment(
+                      value: 2,
+                      icon: Icon(Icons.visibility_rounded),
+                      label: Text(
+                        'Avistamento',
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
                   ],
-                  selected: {isAnimal},
-                  onSelectionChanged: (v) => setState(() => isAnimal = v.first),
+                  selected: {entryType},
+                  onSelectionChanged: (v) =>
+                      setState(() => entryType = v.first),
                   style: const ButtonStyle(
                     visualDensity: VisualDensity.compact,
                   ),
                 ),
+
                 const SizedBox(height: 20),
-                TextFormField(
-                  controller: name,
-                  decoration: InputDecoration(
-                    labelText: isAnimal
-                        ? 'Nome ou identificação *'
-                        : 'Nome do ponto *',
+                if (entryType != 2) ...[
+                  TextFormField(
+                    controller: name,
+                    decoration: InputDecoration(
+                      labelText: entryType == 1
+                          ? 'Nome ou identificação *'
+                          : 'Nome do ponto *',
+                    ),
+                    validator: (v) => v == null || v.trim().isEmpty
+                        ? 'Informe um nome.'
+                        : null,
                   ),
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Informe um nome.' : null,
-                ),
+                  const SizedBox(height: 11),
+                ],
+
+                if (entryType == 2) ...[
+                  DropdownButtonFormField<String?>(
+                    initialValue: selectedAnimalId,
+                    decoration: const InputDecoration(
+                      labelText: 'Animal relacionado',
+                      prefixIcon: Icon(Icons.pets_rounded),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('Não identificado'),
+                      ),
+                      ...widget.repository.animals.map(
+                        (animal) => DropdownMenuItem<String?>(
+                          value: animal.id,
+                          child: Text(animal.name),
+                        ),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      setState(() => selectedAnimalId = value);
+                    },
+                  ),
+                  const SizedBox(height: 11),
+                ],
                 const SizedBox(height: 11),
                 TextFormField(
                   controller: description,
                   minLines: 2,
                   maxLines: 3,
                   decoration: InputDecoration(
-                    labelText: isAnimal
-                        ? 'Descrição do animal *'
-                        : 'Descrição do local *',
+                    labelText: switch (entryType) {
+                      1 => 'Descrição do animal *',
+                      2 => 'O que você observou? *',
+                      _ => 'Descrição do local *',
+                    },
                   ),
                   validator: (v) => v == null || v.trim().isEmpty
                       ? 'Informe uma descrição.'
                       : null,
                 ),
-                if (!isAnimal) ...[
+                if (entryType == 0) ...[
                   const SizedBox(height: 11),
                   TextFormField(
                     controller: address,
@@ -427,7 +495,11 @@ class _EntrySheetState extends State<EntrySheet> {
             child: FilledButton.icon(
               onPressed: save,
               icon: const Icon(Icons.check_rounded),
-              label: Text(isAnimal ? 'Registrar animal' : 'Cadastrar ponto'),
+              label: Text(switch (entryType) {
+                1 => 'Registrar animal',
+                2 => 'Registrar avistamento',
+                _ => 'Cadastrar ponto',
+              }),
               style: FilledButton.styleFrom(
                 backgroundColor: forest,
                 shape: RoundedRectangleBorder(

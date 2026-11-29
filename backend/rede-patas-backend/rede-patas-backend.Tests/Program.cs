@@ -11,9 +11,18 @@ using rede_patas_backend.Models;
 
 // Integration test: creates an isolated database and removes only that database afterwards.
 var apiDirectory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../rede-patas-backend"));
-var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(apiDirectory, "appsettings.Development.json")));
-var connectionString = Environment.GetEnvironmentVariable("REDEPATAS_TEST_POSTGRES")
-    ?? settings.RootElement.GetProperty("ConnectionStrings").GetProperty("Postgres").GetString()!;
+var testConnectionString = Environment.GetEnvironmentVariable("REDEPATAS_TEST_POSTGRES");
+var settingsPath = Path.Combine(apiDirectory, "appsettings.Development.json");
+var connectionString = testConnectionString
+    ?? (File.Exists(settingsPath)
+        ? JsonDocument.Parse(File.ReadAllText(settingsPath))
+            .RootElement.GetProperty("ConnectionStrings")
+            .GetProperty("Postgres")
+            .GetString()
+        : null)
+    ?? Environment.GetEnvironmentVariable("ConnectionStrings__Postgres")
+    ?? throw new InvalidOperationException(
+        "Configure REDEPATAS_TEST_POSTGRES ou ConnectionStrings__Postgres.");
 var database = "redepatas_test_" + Guid.NewGuid().ToString("N");
 var adminSettings = new NpgsqlConnectionStringBuilder(connectionString) { Database = "postgres", Pooling = false };
 await using var admin = new NpgsqlConnection(adminSettings.ConnectionString);
@@ -132,6 +141,174 @@ try
     }
     finally {
         File.Delete(Path.Combine(apiDirectory, "wwwroot", photoPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
+    }
+
+    // Animal creation and sighting integration tests.
+    http.DefaultRequestHeaders.Authorization = null;
+
+    var animalBody = new
+    {
+        name = "Cachorro caramelo",
+        description = "Cachorro de porte médio, pelagem caramelo.",
+        latitude = -27.2145m,
+        longitude = -49.6432m,
+        observation = "Visto próximo à praça.",
+        photoBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Yt3sAAAAASUVORK5CYII="
+    };
+
+    var unauthorizedAnimal = await http.PostAsJsonAsync("/api/animais", animalBody);
+    Check(unauthorizedAnimal.StatusCode == HttpStatusCode.Unauthorized,
+        "animal creation requires authentication");
+
+    http.DefaultRequestHeaders.Authorization =
+        new AuthenticationHeaderValue("Bearer", session.GetProperty("accessToken").GetString());
+
+    var invalidAnimal = await http.PostAsJsonAsync("/api/animais", new
+    {
+        name = "X",
+        description = "Animal",
+        latitude = 91,
+        longitude = 0,
+        observation = "Inválido"
+    });
+
+    Check(invalidAnimal.StatusCode == HttpStatusCode.BadRequest,
+        "invalid animal rejected");
+
+    var createdAnimal = await http.PostAsJsonAsync("/api/animais", animalBody);
+    Check(createdAnimal.StatusCode == HttpStatusCode.Created,
+        "animal creation succeeds");
+
+    var animalResponse = await createdAnimal.Content.ReadFromJsonAsync<JsonElement>();
+    var animalId = animalResponse.GetProperty("id").GetGuid();
+    var sighting = await db.Avistamentos.SingleAsync(a => a.AnimalId == animalId);
+
+    var persistedAnimal = await db.Animais
+        .SingleAsync(a => a.Id == animalId);
+
+    Check(
+        persistedAnimal.CadastradoPorUsuarioId == user.Id &&
+        persistedAnimal.Identificacao == animalBody.name &&
+        sighting.Latitude == animalBody.latitude &&
+        sighting.Longitude == animalBody.longitude &&
+        sighting.UsuarioId == user.Id,
+        "animal and first sighting persisted with authenticated author");
+
+    var animalPhoto = await db.FotosPonto
+        .SingleAsync(f => f.AvistamentoId == sighting.Id);
+
+    Check(animalPhoto.EnviadoPorUsuarioId == user.Id,
+        "animal photo metadata linked to sighting");
+
+    var animalPhotoPath = animalPhoto.UrlArquivo;
+
+    try
+    {
+        Check((await http.GetAsync(animalPhotoPath)).StatusCode == HttpStatusCode.OK,
+            "animal photo is served");
+
+        var listedAnimals = await http.GetFromJsonAsync<JsonElement>("/api/animais");
+
+        Check(
+            listedAnimals.GetArrayLength() == 1 &&
+            listedAnimals[0].GetProperty("id").GetGuid() == animalId,
+            "saved animal is returned by list endpoint");
+
+        Check(
+            listedAnimals[0].GetProperty("photoUrl").GetString() == animalPhotoPath,
+            "animal list includes its photo URL");
+
+    // Independent sighting integration tests.
+    var unknownSightingBody = new
+    {
+        latitude = -27.2150m,
+        longitude = -49.6440m,
+        observation = "Gato visto próximo à praça."
+    };
+
+    http.DefaultRequestHeaders.Authorization = null;
+
+    var unauthorizedSighting = await http.PostAsJsonAsync(
+        "/api/avistamentos", unknownSightingBody);
+
+    Check(unauthorizedSighting.StatusCode == HttpStatusCode.Unauthorized,
+        "sighting creation requires authentication");
+
+    http.DefaultRequestHeaders.Authorization =
+        new AuthenticationHeaderValue("Bearer", session.GetProperty("accessToken").GetString());
+
+    var invalidSighting = await http.PostAsJsonAsync("/api/avistamentos", new
+    {
+        latitude = 91,
+        longitude = 0,
+        observation = "Coordenada inválida"
+    });
+
+    Check(invalidSighting.StatusCode == HttpStatusCode.BadRequest,
+        "invalid sighting rejected");
+
+    var createdSighting = await http.PostAsJsonAsync(
+        "/api/avistamentos", unknownSightingBody);
+
+    Check(createdSighting.StatusCode == HttpStatusCode.Created,
+        "independent sighting creation succeeds");
+
+    var sightingResponse =
+        await createdSighting.Content.ReadFromJsonAsync<JsonElement>();
+
+    var independentSightingId =
+        sightingResponse.GetProperty("id").GetGuid();
+
+    var persistedIndependentSighting = await db.Avistamentos
+        .SingleAsync(s => s.Id == independentSightingId);
+
+    Check(
+        persistedIndependentSighting.AnimalId is null &&
+        persistedIndependentSighting.UsuarioId == user.Id &&
+        persistedIndependentSighting.Latitude == unknownSightingBody.latitude &&
+        persistedIndependentSighting.Longitude == unknownSightingBody.longitude,
+        "unknown animal sighting persisted without animal link");
+
+    var linkedSighting = await http.PostAsJsonAsync("/api/avistamentos", new
+    {
+        animalId,
+        latitude = -27.2160m,
+        longitude = -49.6450m,
+        observation = "Animal identificado novamente."
+    });
+
+    Check(linkedSighting.StatusCode == HttpStatusCode.Created,
+        "sighting linked to existing animal succeeds");
+
+    var linkedSightingResponse =
+        await linkedSighting.Content.ReadFromJsonAsync<JsonElement>();
+
+    var linkedSightingId =
+        linkedSightingResponse.GetProperty("id").GetGuid();
+
+    Check(
+        (await db.Avistamentos.SingleAsync(s => s.Id == linkedSightingId)).AnimalId == animalId,
+        "sighting linked to correct animal");
+
+    var nonexistentAnimalSighting = await http.PostAsJsonAsync("/api/avistamentos", new
+    {
+        animalId = Guid.NewGuid(),
+        latitude = -27.2160m,
+        longitude = -49.6450m,
+        observation = "Animal inexistente."
+    });
+
+    Check(nonexistentAnimalSighting.StatusCode == HttpStatusCode.BadRequest,
+        "sighting rejects nonexistent animal");
+
+    }
+    finally
+    {
+        File.Delete(Path.Combine(
+            apiDirectory,
+            "wwwroot",
+            animalPhotoPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)
+        ));
     }
     var badLogin = await http.PostAsJsonAsync("/api/auth/login", new { email = user.Email, password = "wrong" });
     Check(badLogin.StatusCode == HttpStatusCode.Unauthorized, "wrong password rejected");

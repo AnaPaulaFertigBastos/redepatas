@@ -11,9 +11,19 @@ using rede_patas_backend.Models;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
-
+using FirebaseAdmin;
+using Google.Apis.Auth.OAuth2;
 
 var builder = WebApplication.CreateBuilder(args);
+
+if (FirebaseApp.DefaultInstance == null)
+{
+    FirebaseApp.Create(new AppOptions
+    {
+        Credential = GoogleCredential.GetApplicationDefault(),
+        ProjectId = "redepatas-d0097"
+    });
+}
 Console.WriteLine(builder.Environment.EnvironmentName);
 
 var connectionString = builder.Configuration.GetConnectionString("Postgres");
@@ -42,6 +52,7 @@ builder.Services
     });
 
 builder.Services.AddScoped<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
+builder.Services.AddScoped<rede_patas_backend.Services.PushNotificationService>();
 builder.Services
     .AddAuthentication("Bearer")
     .AddBearerToken("Bearer")

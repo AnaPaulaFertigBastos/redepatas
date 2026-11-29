@@ -34,6 +34,7 @@ class _HomeShellState extends State<HomeShell> {
   int tab = 0;
   Resource? filter;
   bool showAnimals = true;
+  bool showSightings = true;
   LatLng? currentLocation;
   final mapController = MapController();
   bool alertsNearby = true;
@@ -68,6 +69,7 @@ class _HomeShellState extends State<HomeShell> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _loadData();
+      await locate();
       _openPushPoint();
     });
   }
@@ -124,44 +126,92 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   LatLng get origin => currentLocation ?? demoCenter;
-  List<SupportPoint> get visiblePoints =>
-      widget.repository.points
-          .where(
-            (p) =>
-                p.status != PointStatus.inactive &&
-                (filter == null || p.resources.contains(filter)),
-          )
-          .toList()
-        ..sort(
-          (a, b) => const Distance()
-              .as(LengthUnit.Meter, origin, a.position)
-              .compareTo(
-                const Distance().as(LengthUnit.Meter, origin, b.position),
-              ),
-        );
+    bool _isWithinInterestRadius(LatLng position) {
+      if (currentLocation == null) return false;
+
+      final distance = const Distance().as(
+        LengthUnit.Kilometer,
+        currentLocation!,
+        position,
+      );
+
+      return distance <= alertRadiusKm;
+    }
+
+    List<SupportPoint> get visiblePoints =>
+        widget.repository.points
+            .where(
+              (p) =>
+                  p.status != PointStatus.inactive &&
+                  _isWithinInterestRadius(p.position) &&
+                  (filter == null || p.resources.contains(filter)),
+            )
+            .toList()
+          ..sort(
+            (a, b) => const Distance()
+                .as(LengthUnit.Meter, origin, a.position)
+                .compareTo(
+                  const Distance().as(LengthUnit.Meter, origin, b.position),
+                ),
+          );
+
+    List<StreetAnimal> get visibleAnimals =>
+        widget.repository.animals
+            .where((a) => _isWithinInterestRadius(a.position))
+            .toList();
+
+    List<AnimalSighting> get visibleSightings =>
+        widget.repository.sightings
+            .where((s) => _isWithinInterestRadius(s.position))
+            .toList();
+
+
 
   Future<void> locate() async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
         throw Exception('Ative o GPS para ver sua localização.');
       }
+
       var permission = await Geolocator.checkPermission();
+
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
+
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
         throw Exception('Permissão de localização não concedida.');
       }
-      final position = await Geolocator.getCurrentPosition();
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 20),
+        ),
+      );
+
       final here = LatLng(position.latitude, position.longitude);
-      setState(() => currentLocation = here);
-      if (tab == 0) mapController.move(here, 14);
+
+      if (!mounted) return;
+
+      setState(() {
+        currentLocation = here;
+      });
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && tab == 0) {
+          mapController.move(here, 14);
+        }
+      });
+
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(error.toString().replaceFirst('Exception: ', '')),
+            content: Text(
+              error.toString().replaceFirst('Exception: ', ''),
+            ),
           ),
         );
       }
@@ -172,7 +222,20 @@ class _HomeShellState extends State<HomeShell> {
       showPointDetails(context, widget.repository, point, origin);
   void openAnimal(StreetAnimal animal) =>
       showAnimalDetails(context, animal, origin);
-  void createEntry() => showEntrySheet(context, widget.repository, origin);
+  void createEntry() {
+    if (currentLocation == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Ative a localização para cadastrar um registro no mapa.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    showEntrySheet(context, widget.repository, currentLocation!);
+}
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -273,8 +336,8 @@ class _HomeShellState extends State<HomeShell> {
     children: [
       _heading(
         currentLocation == null
-            ? 'Curitiba, PR · localização de exemplo'
-            : 'Pontos próximos de você',
+          ? 'Ative a localização para ver pontos próximos'
+          : 'Pontos próximos de você',
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 5, 20, 13),
@@ -317,6 +380,19 @@ class _HomeShellState extends State<HomeShell> {
               ),
               selected: showAnimals,
               onSelected: (v) => setState(() => showAnimals = v),
+              showCheckmark: false,
+            ),
+            const SizedBox(width: 8),
+
+            FilterChip(
+              label: const Text('Avistamentos'),
+              avatar: Icon(
+                Icons.visibility_rounded,
+                size: 17,
+                color: showSightings ? forest : muted,
+              ),
+              selected: showSightings,
+              onSelected: (v) => setState(() => showSightings = v),
               showCheckmark: false,
             ),
           ],
@@ -370,7 +446,7 @@ class _HomeShellState extends State<HomeShell> {
                         ),
                       ),
                       if (showAnimals)
-                        ...widget.repository.animals.map(
+                        ...visibleAnimals.map(
                           (a) => Marker(
                             point: a.position,
                             width: 44,
@@ -378,6 +454,50 @@ class _HomeShellState extends State<HomeShell> {
                             child: GestureDetector(
                               onTap: () => openAnimal(a),
                               child: _animalPin(),
+                            ),
+                          ),
+                        ),
+                      if (showSightings)
+                        ...visibleSightings.map(
+                          (s) => Marker(
+                            point: s.position,
+                            width: 44,
+                            height: 50,
+                            child: GestureDetector(
+                              onTap: () =>
+                                  showSightingDetails(context, s, origin),
+                              child: Column(
+                                children: [
+                                  Container(
+                                    width: 36,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF398CCC),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white,
+                                        width: 3,
+                                      ),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: Colors.black26,
+                                          blurRadius: 7,
+                                        ),
+                                      ],
+                                    ),
+                                    child: const Icon(
+                                      Icons.visibility_rounded,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.arrow_drop_down_rounded,
+                                    color: Color(0xFF398CCC),
+                                    size: 14,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -431,6 +551,49 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
             Positioned(left: 16, right: 16, bottom: 16, child: _mapPreview()),
+            if (currentLocation == null)
+              Positioned.fill(
+                child: Container(
+                  color: cream,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(28),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.location_searching_rounded,
+                            size: 48,
+                            color: forest,
+                          ),
+                          const SizedBox(height: 14),
+                          const Text(
+                            'Precisamos da sua localização',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: ink,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Ative o GPS e permita o acesso à localização para encontrar pontos próximos.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: muted),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: locate,
+                            icon: const Icon(Icons.my_location),
+                            label: const Text('Ativar localização'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -608,7 +771,7 @@ class _HomeShellState extends State<HomeShell> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Text(
-                '${widget.repository.points.length} pontos de apoio e ${widget.repository.animals.length} animais registrados em Curitiba.',
+                '${visiblePoints.length} pontos de apoio e ${visibleAnimals.length} animais registrados na sua área.',
                 style: const TextStyle(color: muted),
               ),
             ),
@@ -659,7 +822,7 @@ class _HomeShellState extends State<HomeShell> {
                 ),
               ),
             ),
-            ...widget.repository.animals.map(_animalListCard),
+            ...visibleAnimals.map(_animalListCard),
             const SizedBox(height: 85),
           ],
         ),
@@ -765,20 +928,14 @@ class _HomeShellState extends State<HomeShell> {
 
   Widget _alertsPage() {
     final alerts = widget.repository.points
-        .where(
-          (p) =>
-              p.status != PointStatus.supplied &&
-              p.status != PointStatus.inactive &&
-              (alertsNearby &&
-                      const Distance().as(
-                            LengthUnit.Kilometer,
-                            origin,
-                            p.position,
-                          ) <=
-                          alertRadiusKm ||
-                  alertsFollowing && p.following),
-        )
-        .toList();
+      .where(
+        (p) =>
+            p.status != PointStatus.supplied &&
+            p.status != PointStatus.inactive &&
+            (alertsNearby || (alertsFollowing && p.following)) &&
+            _isWithinInterestRadius(p.position),
+      )
+      .toList();
     return ListView(
       padding: const EdgeInsets.only(bottom: 30),
       children: [
