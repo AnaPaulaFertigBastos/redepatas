@@ -1,0 +1,41 @@
+flowchart TB
+    subgraph APP["Aplicativo Flutter"]
+        UI["Telas e estado"]
+        AUTH["Autenticação e sessão"]
+        REPO["Repositórios de dados"]
+        PUSH["Serviço de push"]
+        STORE["Armazenamento protegido da sessão"]
+        UI --> AUTH
+        UI --> REPO
+        UI --> PUSH
+        AUTH --> STORE
+    end
+
+    subgraph BACKEND["API ASP.NET Core — .NET 10"]
+        CTRL["Controllers e autenticação Bearer"]
+        EF["ApiContext — EF Core e Npgsql"]
+        SEND["PushNotificationService e Firebase Admin"]
+        FILES["Arquivos de fotos em wwwroot"]
+        CTRL --> EF
+        CTRL --> SEND
+        CTRL --> FILES
+        SEND -->|"Consulta dispositivos"| EF
+    end
+
+    DB[("PostgreSQL — redepatas")]
+    FCM["Firebase Cloud Messaging"]
+    MAP["Tiles OpenStreetMap"]
+    DEVICE["GPS e seleção de imagens"]
+    MOCK["Serviços de demonstração em memória"]
+
+    AUTH -->|"Login, cadastro e renovação por HTTP/JSON"| CTRL
+    REPO -->|"API_BASE_URL — HTTP/JSON e Bearer"| CTRL
+    REPO -->|"Sem API_BASE_URL"| MOCK
+    AUTH -->|"Sem API_BASE_URL"| MOCK
+    PUSH -->|"Cadastro e remoção do token FCM"| CTRL
+    EF --> DB
+    SEND -->|"Envia mensagens"| FCM
+    FCM -->|"Entrega notificações"| PUSH
+    UI -->|"Carrega fotos pela URL"| FILES
+    UI -->|"Carrega mapa"| MAP
+    UI -->|"Usa permissões do aparelho"| DEVICE

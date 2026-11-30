@@ -13,15 +13,36 @@ using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using FirebaseAdmin;
 using Google.Apis.Auth.OAuth2;
+using rede_patas_backend.Configuration;
 
+DotEnv.Load(Directory.GetCurrentDirectory());
 var builder = WebApplication.CreateBuilder(args);
 
 if (FirebaseApp.DefaultInstance == null)
 {
+    var credentialsPath = builder.Configuration["FIREBASE_CREDENTIALS_PATH"]
+        ?? builder.Configuration["Firebase:CredentialsPath"];
+    if (string.IsNullOrWhiteSpace(credentialsPath)) credentialsPath = null;
+    var localCredentialsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        "Firebase",
+        "redepatas-admin.json"
+    );
+
+    if (credentialsPath == null && File.Exists(localCredentialsPath))
+    {
+        credentialsPath = localCredentialsPath;
+    }
+
     FirebaseApp.Create(new AppOptions
     {
-        Credential = GoogleCredential.GetApplicationDefault(),
-        ProjectId = "redepatas-d0097"
+        Credential = credentialsPath == null
+            ? GoogleCredential.GetApplicationDefault()
+            : GoogleCredential.FromFile(
+                Path.GetFullPath(credentialsPath, builder.Environment.ContentRootPath)
+            ),
+        ProjectId = builder.Configuration["FIREBASE_PROJECT_ID"]
+            ?? throw new InvalidOperationException("Configure FIREBASE_PROJECT_ID no .env da raiz ou no ambiente.")
     });
 }
 Console.WriteLine(builder.Environment.EnvironmentName);

@@ -31,7 +31,7 @@ class PushService extends ChangeNotifier {
       return;
     }
     try {
-      // Uses google-services.json / GoogleService-Info.plist.
+      // Android resources come from the root .env; iOS uses GoogleService-Info.plist.
       await Firebase.initializeApp();
       available = true;
       status = 'Ative os avisos para receber notificações no celular.';

@@ -1,6 +1,6 @@
 # API RedePatas
 
-Requer .NET 10 e PostgreSQL. A conexão fica em `ConnectionStrings:Postgres` e pode ser substituída pela variável de ambiente `ConnectionStrings__Postgres`. Use segredos locais para credenciais fora do ambiente de estudo.
+Requer .NET 10 e PostgreSQL. O `.env` da raiz é carregado automaticamente na API e nas migrations; configure `FIREBASE_PROJECT_ID`, `FIREBASE_CREDENTIALS_PATH` (opcional) e `ConnectionStrings__Postgres`. Consulte o README principal e `.env.example`. A conexão fica em `ConnectionStrings:Postgres` e pode ser substituída pela variável de ambiente `ConnectionStrings__Postgres`. Use segredos locais para credenciais fora do ambiente de estudo.
 
 ## Criar as tabelas e executar
 

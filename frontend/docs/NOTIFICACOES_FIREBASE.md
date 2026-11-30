@@ -8,13 +8,12 @@ estão configurados. Web e desktop continuam sem push.
 
 1. Crie/selecione seu projeto no console Firebase.
 2. Cadastre o app Android com o pacote `br.com.redepatas.redepatas`.
-3. Baixe `google-services.json` e coloque em `android/app/google-services.json`.
-   O Gradle aplica o plugin Google Services quando esse arquivo está presente.
+3. Baixe `google-services.json` e copie os valores públicos para o `.env` da raiz, conforme o README principal. O Gradle gera os recursos Android diretamente dessas variáveis.
 4. Para iOS, cadastre o bundle ID real do Runner e adicione
    `GoogleService-Info.plist` ao target Runner pelo Xcode. Ative **Push
    Notifications** e **Background Modes → Remote notifications**. Envie a chave
    APNs em Firebase → Configurações → Cloud Messaging. Essa etapa exige macOS/Xcode.
-5. Execute `flutter run --dart-define=API_BASE_URL=https://sua-api`.
+5. Configure `API_BASE_URL` no `.env` e execute `.\run.ps1` na pasta `frontend`.
 6. Entre e vá em **Alertas → Ativar notificações no celular**.
 
 Não é necessário mudar o login para Firebase Auth nem o banco para Firestore.

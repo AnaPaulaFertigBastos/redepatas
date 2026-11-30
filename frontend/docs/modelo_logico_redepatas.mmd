@@ -1,135 +1,120 @@
 erDiagram
-    direction LR
+    direction TB
 
-    UF {
-        char2 sigla PK
-        varchar nome
+    uf {
+        varchar(2) sigla PK
+        text nome
     }
-    MUNICIPIO {
-        char7 codigo_ibge PK
-        char2 uf_sigla FK
-        varchar nome
+    municipio {
+        varchar(7) codigo_ibge PK
+        text nome
+        varchar(2) uf_sigla FK
     }
-    USUARIO {
+    usuario {
         uuid id PK
-        varchar nome
-        varchar email UK
-        varchar senha_hash
-        varchar status
+        varchar(150) nome
+        varchar(254) email UK
+        text senha_hash
+        varchar(20) status
         timestamptz criado_em
     }
-    TOKEN_RENOVACAO {
+    token_renovacao {
         uuid id PK
         uuid usuario_id FK
-        varchar token_hash UK
+        varchar(64) token_hash UK
         timestamptz expira_em
-        timestamptz revogado_em
+        timestamptz revogado_em "Opcional"
     }
-    PONTO_APOIO {
+    push_device {
         uuid id PK
-        char7 municipio_codigo_ibge FK
-        uuid criado_por_usuario_id FK
-        varchar nome
-        text descricao
-        decimal latitude
-        decimal longitude
-        varchar referencia_endereco
-        varchar frequencia_abastecimento
-        int quantidade_animais_estimada
-        varchar situacao_geral
+        uuid usuario_id FK
+        varchar(500) token UK
+        varchar(30) plataforma
         timestamptz criado_em
         timestamptz atualizado_em
     }
-    RECURSO {
-        varchar codigo PK
-        varchar nome
+    ponto_apoio {
+        uuid id PK
+        uuid criado_por_usuario_id FK
+        varchar(150) nome
+        text descricao
+        numeric latitude "Precisao 9,6"
+        numeric longitude "Precisao 9,6"
+        varchar(7) municipio_codigo_ibge FK "Opcional"
+        varchar(250) referencia_endereco
+        varchar(150) frequencia_abastecimento
+        varchar(150) responsavel_informado
+        int quantidade_animais_estimada
+        varchar(20) situacao_geral
+        timestamptz criado_em
+        timestamptz atualizado_em
     }
-    PONTO_RECURSO {
+    recurso {
+        varchar(20) codigo PK
+        varchar(50) nome
+    }
+    ponto_recurso {
         uuid ponto_id PK, FK
-        varchar recurso_codigo PK, FK
-        varchar situacao
-        timestamptz verificado_em
+        varchar(20) recurso_codigo PK, FK
+        varchar(20) situacao
+        timestamptz verificado_em "Opcional"
     }
-    MANUTENCAO {
+    manutencao_ponto {
         uuid id PK
         uuid ponto_id FK
         uuid usuario_id FK
-        varchar recurso_codigo FK
-        varchar acao
-        text observacao
-        timestamptz ocorrido_em
+        varchar(150) acao
+        varchar(20) situacao
+        timestamptz criada_em
     }
-    ANIMAL {
+    acompanhamento_ponto {
+        uuid usuario_id PK, FK
+        uuid ponto_id PK, FK
+    }
+    animal {
         uuid id PK
         uuid cadastrado_por_usuario_id FK
-        varchar identificacao
+        varchar(150) identificacao
         text descricao
-        varchar situacao
+        varchar(20) situacao
         timestamptz criado_em
     }
-    AVISTAMENTO {
+    avistamento {
         uuid id PK
-        uuid animal_id FK
+        uuid animal_id FK "Opcional"
+        varchar(7) municipio_codigo_ibge FK "Opcional"
         uuid usuario_id FK
-        char7 municipio_codigo_ibge FK
-        decimal latitude
-        decimal longitude
+        numeric latitude "Precisao 9,6"
+        numeric longitude "Precisao 9,6"
         text observacao
         timestamptz visto_em
     }
-    FOTO {
+    foto {
         uuid id PK
-        uuid ponto_id FK
-        uuid avistamento_id FK
-        uuid manutencao_id FK
+        uuid ponto_id FK "Opcional - vinculo exclusivo"
+        uuid avistamento_id FK "Opcional - vinculo exclusivo"
+        uuid manutencao_id FK "Opcional - vinculo exclusivo"
         uuid enviado_por_usuario_id FK
-        varchar url_arquivo
+        varchar(500) url_arquivo
         timestamptz criada_em
     }
-    PONTO_SEGUIDO {
-        uuid usuario_id PK, FK
-        uuid ponto_id PK, FK
-        timestamptz criado_em
-    }
-    PREFERENCIA_ALERTA {
-        uuid usuario_id PK, FK
-        bool habilitado
-        int raio_metros
-        bool avisar_agua
-        bool avisar_racao
-        bool avisar_manutencao
-    }
 
-    NOTIFICACAO {
-        uuid id PK
-        uuid usuario_id FK
-        uuid ponto_id FK
-        varchar tipo
-        varchar chave_deduplicacao UK
-        timestamptz enviada_em
-        timestamptz lida_em
-    }
-
-    UF ||--o{ MUNICIPIO : contem
-    MUNICIPIO |o--o{ PONTO_APOIO : classifica
-    MUNICIPIO |o--o{ AVISTAMENTO : classifica
-    USUARIO ||--o{ PONTO_APOIO : cadastra
-    USUARIO ||--o{ TOKEN_RENOVACAO : possui
-    PONTO_APOIO ||--o{ PONTO_RECURSO : oferece
-    RECURSO ||--o{ PONTO_RECURSO : configura
-    PONTO_APOIO ||--o{ MANUTENCAO : recebe
-    USUARIO ||--o{ MANUTENCAO : registra
-    RECURSO |o--o{ MANUTENCAO : relacionado
-    USUARIO ||--o{ ANIMAL : cadastra
-    ANIMAL |o--o{ AVISTAMENTO : identificado
-    USUARIO ||--o{ AVISTAMENTO : registra
-    PONTO_APOIO |o--o{ FOTO : retratado
-    AVISTAMENTO |o--o{ FOTO : retratado
-    MANUTENCAO |o--o{ FOTO : documentada
-    USUARIO ||--o{ FOTO : envia
-    USUARIO ||--o{ PONTO_SEGUIDO : acompanha
-    PONTO_APOIO ||--o{ PONTO_SEGUIDO : acompanhado
-    USUARIO ||--o| PREFERENCIA_ALERTA : configura
-
-    USUARIO ||--o{ NOTIFICACAO : recebe
-    PONTO_APOIO |o--o{ NOTIFICACAO : motiva
+    uf ||--o{ municipio : contem
+    municipio |o--o{ ponto_apoio : classifica
+    municipio |o--o{ avistamento : classifica
+    usuario ||--o{ token_renovacao : possui
+    usuario ||--o{ push_device : registra
+    usuario ||--o{ ponto_apoio : cadastra
+    usuario ||--o{ animal : cadastra
+    usuario ||--o{ avistamento : registra
+    usuario ||--o{ manutencao_ponto : registra
+    usuario ||--o{ acompanhamento_ponto : acompanha
+    usuario ||--o{ foto : envia
+    ponto_apoio ||--o{ ponto_recurso : oferece
+    recurso ||--o{ ponto_recurso : configura
+    ponto_apoio ||--o{ manutencao_ponto : recebe
+    ponto_apoio ||--o{ acompanhamento_ponto : acompanhado
+    animal |o--o{ avistamento : identificado
+    ponto_apoio |o--o{ foto : retratado
+    avistamento |o--o{ foto : retratado
+    manutencao_ponto |o--o{ foto : documentada
